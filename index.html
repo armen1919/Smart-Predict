@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="hy" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FairLine Pro v2.1 — Fair Odds, Player Props & Self-Audit</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { background: #090d16; color: #e5e7eb; font-family: 'Inter', system-ui, sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .glass { background: linear-gradient(180deg, #151e2e 0%, #0f1624 100%); border: 1px solid #243045; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="glass w-full max-w-sm rounded-2xl p-6 shadow-2xl space-y-4">
+      <div>
+        <h1 class="text-xl font-bold text-white">FairLine Pro v2.1</h1>
+        <p class="text-xs text-slate-400">Fair Odds • Ֆորա/Տոտալ • Խաղացողներ • RPS/CLV Աուդիտ</p>
+      </div>
+      <form id="pin-form" class="space-y-3">
+        <input id="pin-input" type="password" placeholder="Մուտքի PIN կոդ (լռելյայն՝ 2026)" required
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
+        <div id="pin-err" class="hidden text-xs text-rose-400"></div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm">Մուտք գործել</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="main-app" class="hidden max-w-6xl mx-auto p-4 sm:p-6 space-y-5">
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+      <div>
+        <h1 class="text-lg font-bold text-white">FairLine Pro v2.1</h1>
+        <p id="api-status" class="text-xs text-slate-400"></p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="sync-btn" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 text-xs font-semibold">Թարմացնել API-ից</button>
+        <button id="tab-matches-btn" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold">Օրվա խաղեր</button>
+        <button id="tab-audit-btn" class="px-3 py-1.5 rounded-lg bg-slate-900 text-slate-400 text-xs font-semibold">RPS / CLV Աուդիտ</button>
+      </div>
+    </header>
+
+    <section id="view-matches" class="space-y-4"></section>
+    <section id="view-audit" class="hidden space-y-4"></section>
+  </div>
+
+  <script>
+    let expandedTabs = {};
+
+    function setSubTab(matchId, tab) {
+      expandedTabs[matchId] = tab;
+      loadMatches();
+    }
+
+    async function loadMatches() {
+      const res = await fetch('/api/matches');
+      const data = await res.json();
+      const box = document.getElementById('view-matches');
+      box.innerHTML = data.matches.map(m => {
+        const f = m.fair;
+        const activeSub = expandedTabs[m.id] || 'main';
+        const isFb = m.sport === 'football';
+
+        let subBody = '';
+        if (activeSub === 'main') {
+          subBody = isFb ? `
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs tabular-nums">
+              <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <div class="text-slate-400 font-semibold">1X2 & Կրկնակի ելք</div>
+                <div>1: <b>${f.odd1}</b> • X: <b>${f.oddx}</b> • 2: <b>${f.odd2}</b></div>
+                <div class="text-slate-400">1X: ${f.double_chance['1X']} • 12: ${f.double_chance['12']} • X2: ${f.double_chance['X2']}</div>
+                <div class="text-slate-400">DNB (0.0): Տ ${f.dnb.home} / Հ ${f.dnb.away}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <div class="text-slate-400 font-semibold">Տոտալներ և BTTS</div>
+                <div>Main Total (${f.total_line}): Over <b class="text-emerald-300">${f.odd_over}</b> / Under <b>${f.odd_under}</b></div>
+                <div class="text-slate-400">BTTS Այո: <b>${f.btts.yes}</b> / Ոչ: ${f.btts.no}</div>
+                <div class="text-slate-400">Թիմային O1.5: Տ ${f.team_totals.home_o15} / Հ ${f.team_totals.away_o15}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <div class="text-slate-400 font-semibold">Ասիական ֆորա և 1-ին խաղակես</div>
+                <div>Main AH (${f.ah_line}): Տ <b class="text-cyan-300">${f.odd_ah_home}</b> / Հ <b>${f.odd_ah_away}</b></div>
+                <div class="text-slate-400">1HT 1X2: ${f.first_half.odd1} / ${f.first_half.oddx} / ${f.first_half.odd2}</div>
+                <div class="text-slate-400">1HT Total: O0.5 (${f.first_half.o05}) • O1.5 (${f.first_half.o15})</div>
+              </div>
+            </div>` : `
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs tabular-nums">
+              <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <div class="text-slate-400 font-semibold">Moneyline & Սպասվող հաշիվ</div>
+                <div>1: <b>${f.odd1}</b> (${(f.p1*100).toFixed(1)}%) • 2: <b>${f.odd2}</b> (${(f.p2*100).toFixed(1)}%)</div>
+                <div class="text-slate-400">Սպասվող՝ ${f.mu_h} - ${f.mu_a} (Pace ${f.pace})</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <div class="text-slate-400 font-semibold">Spread & Total</div>
+                <div>Spread (${f.ah_line}): Տ <b class="text-cyan-300">${f.odd_ah_home}</b> / Հ <b>${f.odd_ah_away}</b></div>
+                <div>Total (${f.total_line}): Over <b class="text-emerald-300">${f.odd_over}</b> / Under <b>${f.odd_under}</b></div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                <div class="text-slate-400 font-semibold">Թիմային & 1-ին կես</div>
+                <div>Թիմային Total: Տ ${f.team_totals.home_line} / Հ ${f.team_totals.away_line}</div>
+                <div class="text-slate-400">1H Spread: ${f.first_half.spread} • 1H Total: ${f.first_half.total}</div>
+              </div>
+            </div>`;
+        } else if (activeSub === 'ladders') {
+          subBody = `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs tabular-nums">
+              <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+                <div class="font-semibold text-cyan-300 mb-2">Ֆորայի սանդղակ (Asian Handicap / Spread)</div>
+                <div class="space-y-1">${f.ah_ladder.map(r => `<div class="flex justify-between border-b border-slate-800/60 pb-1"><span>${r.line > 0 ? '+' : ''}${r.line}</span><span>Տ: <b>${r.odd_home}</b> (${(r.p_home*100).toFixed(1)}%) | Հ: <b>${r.odd_away}</b></span></div>`).join('')}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+                <div class="font-semibold text-emerald-300 mb-2">Տոտալների սանդղակ (Totals Ladder)</div>
+                <div class="space-y-1">${f.totals_ladder.map(r => `<div class="flex justify-between border-b border-slate-800/60 pb-1"><span>O/U ${r.line}</span><span>Over: <b>${r.odd_over}</b> (${(r.p_over*100).toFixed(1)}%) | Under: <b>${r.odd_under}</b></span></div>`).join('')}</div>
+              </div>
+            </div>`;
+        } else {
+          subBody = m.player_props.length ? `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs tabular-nums">
+              ${m.player_props.map(p => isFb ? `
+                <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <div class="flex justify-between"><b class="text-white">${p.name} (${p.role})</b><span class="text-slate-400">${p.team} • ~${p.exp_mins}'</span></div>
+                  <div>Գոլ (Anytime): <b class="text-emerald-300">${p.anytime_goal.odd}</b> (${(p.anytime_goal.prob*100).toFixed(1)}%) • 2+: <b>${p.two_plus_goals.odd}</b></div>
+                  <div class="text-slate-300">Գոլ կամ Պաս (G+A): <b class="text-cyan-300">${p.goal_or_assist.odd}</b> • Պաս: ${p.anytime_assist.odd}</div>
+                  <div class="text-slate-400">Հարված դարպասին (SoT): O0.5 <b>${p.sot_o05.odd}</b> • O1.5 <b>${p.sot_o15.odd}</b></div>
+                </div>` : `
+                <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <div class="flex justify-between"><b class="text-white">${p.name} (${p.role})</b><span class="text-slate-400">${p.team} • ~${p.exp_mins} ր</span></div>
+                  <div>Միավոր (${p.points.line}): O <b class="text-emerald-300">${p.points.odd_over}</b> / U ${p.points.odd_under} (պրոգնոզ՝ ${p.points.proj})</div>
+                  <div class="text-slate-300">PRA (${p.pra.line}): O <b class="text-cyan-300">${p.pra.odd_over}</b> • REB (${p.rebounds.line}): ${p.rebounds.odd_over} • AST (${p.assists.line}): ${p.assists.odd_over}</div>
+                  <div class="text-slate-400">3-միավորանոց O2.5: <b>${p.threes_o25.odd}</b> (պրոգնոզ՝ ${p.threes_o25.proj})</div>
+                </div>`).join('')}
+            </div>` : '<div class="text-xs text-slate-400">Այս խաղի համար խաղացողների տվյալներ դեռ չկան։</div>';
+        }
+
+        return `
+          <div class="glass rounded-2xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="text-[11px] px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300">${m.league_label}</span>
+                <span class="text-xs text-slate-400 ml-2">${m.kickoff_time}</span>
+                <h2 class="text-base font-bold text-white mt-1">${m.home_team} vs ${m.away_team}</h2>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button onclick="setSubTab('${m.id}','main')" class="px-2.5 py-1 rounded-lg text-xs ${activeSub==='main'?'bg-cyan-500 text-slate-950 font-bold':'bg-slate-900 text-slate-300'}">Հիմնական</button>
+                <button onclick="setSubTab('${m.id}','ladders')" class="px-2.5 py-1 rounded-lg text-xs ${activeSub==='ladders'?'bg-cyan-500 text-slate-950 font-bold':'bg-slate-900 text-slate-300'}">Ֆորա/Տոտալ սանդղակ</button>
+                <button onclick="setSubTab('${m.id}','players')" class="px-2.5 py-1 rounded-lg text-xs ${activeSub==='players'?'bg-cyan-500 text-slate-950 font-bold':'bg-slate-900 text-slate-300'}">Խաղացողներ (${m.player_props.length})</button>
+                <button onclick="quickSettle('${m.id}','${m.sport}')" class="px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">Գրանցել արդյունք</button>
+              </div>
+            </div>
+            ${subBody}
+            <ul class="text-xs text-slate-400 list-disc list-inside">${m.notes.map(n => `<li>${n}</li>`).join('')}</ul>
+          </div>`;
+      }).join('');
+    }
+
+    async function loadAudit() {
+      const res = await fetch('/api/audit');
+      const data = await res.json();
+      const box = document.getElementById('view-audit');
+      const ov = data.audit.overall;
+      box.innerHTML = `
+        <div class="glass rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div>
+            <div class="text-sm font-bold text-white">Մոդելի ինքնաքննադատական աուդիտ (v${data.weights.version})</div>
+            <div class="text-slate-400 mt-0.5">${ov ? `Ընդհանուր RPS: <b class="text-emerald-300">${ov.avg_rps}</b> • Brier: <b>${ov.avg_brier}</b> • Log-Loss: <b>${ov.avg_log_loss}</b> • Միջին CLV: <b class="text-cyan-300">${ov.avg_clv_pct !== null ? ov.avg_clv_pct + '%' : '—'}</b>` : 'Դեռ ավարտված խաղեր չեն գրանցվել։'}</div>
+          </div>
+          ${data.has_rollback ? `<button onclick="rollbackWeights()" class="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-semibold">Հետ գլորել քաշերը (Rollback)</button>` : ''}
+        </div>
+        ${data.audit.by_league.length ? `
+          <div class="glass rounded-2xl p-4">
+            <div class="text-xs font-bold text-white mb-2">Կտրվածք ըստ մրցաշարերի (Sub-segment Audit)</div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs tabular-nums">
+              ${data.audit.by_league.map(r => `
+                <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
+                  <div class="flex justify-between"><b class="text-white">${r.league}</b><span class="text-slate-400">${r.count} խաղ</span></div>
+                  <div>RPS: <b class="text-emerald-300">${r.avg_rps}</b> • CLV: <b class="text-cyan-300">${r.avg_clv_pct !== null ? r.avg_clv_pct + '%' : '—'}</b></div>
+                  <div class="text-[11px] text-amber-300">${r.status}</div>
+                </div>`).join('')}
+            </div>
+          </div>` : ''}
+        <div class="space-y-2">${data.logs.map(l => `
+          <div class="glass rounded-xl p-3.5 text-xs space-y-1">
+            <div class="flex justify-between"><b class="text-white">${l.match_label}</b><span class="text-emerald-300">${l.verdict_text}</span></div>
+            <div class="text-slate-400">${l.pred_summary} | ${l.actual_summary}</div>
+            <div class="text-slate-300">RPS: <b>${l.rps_score}</b> • Brier: <b>${l.brier_score}</b> • CLV: <b>${l.clv_pct !== null ? l.clv_pct + '%' : '—'}</b> — ${l.adjustments}</div>
+          </div>`).join('')}</div>`;
+    }
+
+    async function rollbackWeights() {
+      const res = await fetch('/api/weights/rollback', { method: 'POST' });
+      const data = await res.json();
+      alert(`Քաշերը վերադարձվեցին v${data.restored_version}`);
+      loadAudit();
+    }
+
+    async function quickSettle(matchId, sport) {
+      const score_home = parseInt(prompt('Տանտերերի հաշիվը:', '2'), 10);
+      const score_away = parseInt(prompt('Հյուրերի հաշիվը:', '1'), 10);
+      if (isNaN(score_home) || isNaN(score_away)) return;
+      const metric_home = parseFloat(prompt(sport === 'football' ? 'Տանտերերի իրական xG:' : 'Տանտերերի ORtg:', sport === 'football' ? '1.85' : '118.0')) || 1.5;
+      const metric_away = parseFloat(prompt(sport === 'football' ? 'Հյուրերի իրական xG:' : 'Հյուրերի ORtg:', sport === 'football' ? '1.05' : '112.0')) || 1.1;
+      const res = await fetch('/api/settle', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ match_id: matchId, score_home, score_away, metric_home, metric_away })
+      });
+      const out = await res.json();
+      alert(`${out.verdict_text}
+RPS: ${out.rps_score} | CLV: ${out.clv_pct ?? '—'}% | v${out.model_version}
+${out.adjustments}`);
+      loadMatches();
+      loadAudit();
+    }
+
+    document.getElementById('pin-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pin = document.getElementById('pin-input').value;
+      const res = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+      if (!res.ok) {
+        document.getElementById('pin-err').textContent = 'Սխալ PIN կոդ';
+        document.getElementById('pin-err').classList.remove('hidden');
+        return;
+      }
+      const info = await res.json();
+      document.getElementById('api-status').textContent = `Sportmonks: ${info.sportmonks_connected ? 'Միացված է' : 'Demo ռեժիմ'} • BALLDONTLIE: ${info.balldontlie_connected ? 'Միացված է' : 'Demo ռեժիմ'}`;
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('main-app').classList.remove('hidden');
+      loadMatches();
+    });
+
+    document.getElementById('sync-btn').addEventListener('click', async () => {
+      const res = await fetch('/api/sync-now', { method: 'POST' });
+      const data = await res.json();
+      alert(`Թարմացումն ավարտվեց․ ավելացվեց ${data.added} նոր խաղ։`);
+      loadMatches();
+    });
+    document.getElementById('tab-matches-btn').addEventListener('click', () => {
+      document.getElementById('view-matches').classList.remove('hidden');
+      document.getElementById('view-audit').classList.add('hidden');
+      loadMatches();
+    });
+    document.getElementById('tab-audit-btn').addEventListener('click', () => {
+      document.getElementById('view-matches').classList.add('hidden');
+      document.getElementById('view-audit').classList.remove('hidden');
+      loadAudit();
+    });
+  </script>
+</body>
+</html>
